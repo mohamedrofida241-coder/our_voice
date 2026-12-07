@@ -11,7 +11,7 @@
     <link rel="apple-touch-icon" href="icon-192.png">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>لوحة التواصل الناطقة (AAC) - صوتك مسموع</title>
+    <title>لوحة التواصل الناطقة (AAC) - my voice</title>
     <!-- تحميل خط تجوال العربي المريح والواضح للقراءة -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -106,6 +106,10 @@ function triggerEmergency() {
 }
     </script>
     <style>
+        input, textarea, select {
+    user-select: text;
+    -webkit-user-select: text;
+}
         @keyframes emergency-pulse {
     0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
     50% { box-shadow: 0 0 0 20px rgba(220, 38, 38, 0); }
@@ -177,7 +181,7 @@ function triggerEmergency() {
                     🗣️
                 </div>
                 <div>
-                    <h1 class="text-xl sm:text-2xl font-black text-slate-800 leading-tight">لوحة التواصل الناطقة</h1>
+                    <h1 class="text-xl sm:text-2xl font-black text-slate-800 leading-tight">MY VOICE</h1>
                     <p class="text-xs sm:text-sm text-slate-500 font-medium">اضغط على الصور للتعبير والتحدث</p>
                 </div>
             </div>
@@ -581,6 +585,7 @@ function triggerEmergency() {
         let isInstantSpeak = true;
         let isEditMode = false;
         let mathSolution = 0;
+        let searchQuery = '';
 
         // متغيرات نموذج إضافة/تعديل البطاقة
         let selectedIconType = 'emoji';
@@ -781,9 +786,17 @@ function triggerEmergency() {
             const grid = document.getElementById('cards-grid');
             grid.innerHTML = '';
 
-            const filteredCards = currentCategory === 'all'
-                ? cards
-                : cards.filter(c => c.category === currentCategory);
+           const q = normalizeArabic(searchQuery);
+let filteredCards;
+
+if (q) {
+    // لو في بحث: دوّر في كل التصنيفات
+    filteredCards = cards.filter(c => normalizeArabic(c.text).includes(q));
+} else {
+    filteredCards = currentCategory === 'all'
+        ? cards
+        : cards.filter(c => c.category === currentCategory);
+}
 
             if (filteredCards.length === 0) {
                 grid.innerHTML = `
@@ -853,7 +866,29 @@ function triggerEmergency() {
             });
         }
 
-        // 8. التفاعل عند الضغط على بطاقة + شريط الجملة
+       // توحيد الحروف العربية عشان البحث يلاقي الكلمة حتى لو اتكتبت بشكل مختلف
+function normalizeArabic(str) {
+    return (str || '')
+        .toString()
+        .toLowerCase()
+        .replace(/[\u064B-\u0652\u0640]/g, '')   // التشكيل والتطويل
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .trim();
+}
+
+function searchCards() {
+    searchQuery = document.getElementById('card-search').value;
+    renderCards();
+}
+
+function clearCardSearch() {
+    document.getElementById('card-search').value = '';
+    searchQuery = '';
+    renderCards();
+}
+ // 8. التفاعل عند الضغط على بطاقة + شريط الجملة
         function handleCardClick(card, element) {
             // تأثير بصري نبضي
             element.classList.remove('speaking-active');
@@ -1293,3 +1328,4 @@ function triggerEmergency() {
     </script>
 </body>
 </html>
+        
