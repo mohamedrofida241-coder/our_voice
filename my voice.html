@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <!-- ضيف ده في <head> -->
+    <!-- ===== PWA ===== -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="صوتك">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة التواصل الناطقة (AAC) - صوتك مسموع</title>
+    <!-- تحميل خط تجوال العربي المريح والواضح للقراءة -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet">
+    <!-- تحميل Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Tajawal', 'sans-serif'],
+                    }
+                }
+            }
+        }
+        // ===========================================
+// زر الطوارئ - نسخة نهائية (صوت مضمون)
+// ===========================================
+function triggerEmergency() {
+    console.log('🚨 زر الطوارئ اشتغل');
+
+    // 1) تفعيل صوت المتصفح (لازم يتنفذ من ضغطة المستخدم)
+    if (!('speechSynthesis' in window)) {
+        alert('متصفحك لا يدعم النطق الصوتي');
+        return;
+    }
+
+    // 2) إيقاف أي نطق قديم
+    window.speechSynthesis.cancel();
+
+    // 3) اهتزاز الجهاز
+    if (navigator.vibrate) {
+        navigator.vibrate([500, 200, 500, 200, 500]);
+    }
+
+    // 4) وميض أحمر للشاشة
+    document.body.style.transition = 'background 0.2s';
+    document.body.style.background = '#fee2e2';
+    setTimeout(() => {
+        document.body.style.background = '';
+        document.body.style.transition = '';
+    }, 1000);
+
+    // 5) نطق متسلسل: 3 رسائل ورا بعض
+    const messages = [
+        'أحتاج مساعدة عاجلة!',
+        'أرجو المساعدة!',
+        'أحتاج مساعدة!'
+    ];
+
+    let index = 0;
+
+    function speakNext() {
+        if (index >= messages.length) return;
+
+        const utterance = new SpeechSynthesisUtterance(messages[index]);
+        utterance.lang = 'ar-SA';
+        utterance.rate = 0.9;    // أبطأ شوية عشان الوضوح
+        utterance.pitch = 1.1;   // أعلى شوية عشان يلفت الانتباه
+        utterance.volume = 1.0;  // أعلى صوت
+
+        // اختار أفضل صوت عربي متاح
+        const voices = window.speechSynthesis.getVoices();
+        const arVoice = voices.find(v => v.lang.includes('ar-SA'))
+                     || voices.find(v => v.lang.includes('ar-EG'))
+                     || voices.find(v => v.lang.includes('ar'));
+        if (arVoice) utterance.voice = arVoice;
+
+        // لما يخلص الجملة، شغل اللي بعدها
+        utterance.onend = () => {
+            index++;
+            setTimeout(speakNext, 300); // 300ms فاصل
+        };
+
+        utterance.onerror = (e) => {
+            console.error('خطأ في النطق:', e);
+            index++;
+            setTimeout(speakNext, 300);
+        };
+
+        window.speechSynthesis.speak(utterance);
+    }
+
+    // ابدأ النطق
+    speakNext();
+
+    // 6) إشعار مرئي
+    if (typeof showToast === 'function') {
+        showToast('🆘 تم إرسال تنبيه الطوارئ');
+    }
+}
+    </script>
+    <style>
+        @keyframes emergency-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+    50% { box-shadow: 0 0 0 20px rgba(220, 38, 38, 0); }
+}
+.emergency-pulse { animation: emergency-pulse 1.8s infinite; }
+        /* تخصيص شريط التمرير ليكون أنيقاً وسهل الاستخدام */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        /* تأثير نبض خفيف عند نطق البطاقة */
+        @keyframes pulse-speak {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.06); box-shadow: 0 0 0 6px rgba(59, 130, 246, 0.4); }
+            100% { transform: scale(1); }
+        }
+        .speaking-active {
+            animation: pulse-speak 0.45s ease-in-out;
+        }
+
+        /* اهتزاز خفيف في وضع التعديل */
+        @keyframes wiggle {
+            0%, 100% { transform: rotate(-0.8deg); }
+            50% { transform: rotate(0.8deg); }
+        }
+        .edit-mode-card {
+            animation: wiggle 0.6s infinite ease-in-out;
+        }
+
+        /* منع تحديد النص عند الضغط المتكرر السريع على الأزرار */
+        .no-select {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans min-h-screen flex flex-col no-select">
+   <!-- زر الطوارئ -->
+<button onclick="triggerEmergency()" title="زر الطوارئ"
+    class="fixed bottom-5 right-5 z-40 w-20 h-20 rounded-full bg-red-600 hover:bg-red-700 active:scale-90 text-white text-4xl shadow-2xl border-4 border-white emergency-pulse flex items-center justify-center transition-transform">
+    🆘
+</button>
+    <!-- رسالة تنبيه عائمة (بديل alert) -->
+    <div id="toast-notification" class="fixed bottom-5 left-1/2 transform -translate-x-1/2 z-50 hidden transition-all duration-300">
+        <div class="bg-slate-900 text-white px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-lg font-bold border-2 border-slate-700">
+            <span id="toast-icon">ℹ️</span>
+            <span id="toast-message">رسالة النظام</span>
+        </div>
+    </div>
+
+    <!-- الشريط العلوي: العنوان وأزرار التحكم السريعة -->
+    <header class="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- الشعار والعنوان -->
+            <div class="flex items-center gap-3">
+                <div class="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white text-2xl shadow-md">
+                    🗣️
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-black text-slate-800 leading-tight">لوحة التواصل الناطقة</h1>
+                    <p class="text-xs sm:text-sm text-slate-500 font-medium">اضغط على الصور للتعبير والتحدث</p>
+                </div>
+            </div>
+
+            <!-- أزرار التحكم الرئيسية في الهيدر -->
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <!-- زر جرس جذب الانتباه -->
+                <button onclick="playAttentionBell()" title="جرس جذب الانتباه" class="bg-amber-400 hover:bg-amber-500 active:scale-95 text-amber-950 font-extrabold px-4 py-2.5 rounded-2xl shadow-sm transition flex items-center gap-2 border-b-4 border-amber-600">
+                    <span class="text-xl">🔔</span>
+                    <span class="hidden md:inline">تنبيه</span>
+                </button>
+
+                <!-- تبديل وضع النطق الفوري مقابل بناء الجملة -->
+                <button id="toggle-instant-speak" onclick="toggleInstantSpeak()" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold px-3.5 py-2.5 rounded-2xl transition flex items-center gap-2 border-2 border-emerald-400">
+                    <span id="instant-speak-icon" class="text-lg">🔊</span>
+                    <span id="instant-speak-text" class="text-sm sm:text-base">نطق فوري: مفعل</span>
+                </button>
+
+                <!-- زر إضافة بطاقة جديدة -->
+                <button onclick="openCardModal()" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold px-4 py-2.5 rounded-2xl shadow-sm transition flex items-center gap-2 border-b-4 border-blue-800">
+                    <span class="text-xl">➕</span>
+                    <span class="text-sm sm:text-base">إضافة بطاقة</span>
+                </button>
+
+                <!-- زر وضع التعديل (محمي بقفل بسيط) -->
+                <button id="edit-mode-btn" onclick="handleEditModeToggle()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold px-3.5 py-2.5 rounded-2xl transition flex items-center gap-2 border-2 border-slate-300">
+                    <span id="edit-lock-icon" class="text-lg">🔒</span>
+                    <span id="edit-mode-text" class="text-sm sm:text-base">تعديل</span>
+                </button>
+
+                <!-- زر إعدادات الصوت -->
+                <button onclick="openSettingsModal()" title="إعدادات الصوت" class="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2.5 rounded-2xl transition border-2 border-slate-300">
+                    <span class="text-xl">⚙️</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- شريط بناء الجملة (Sentence Strip) -->
+        <div class="bg-slate-50 border-t border-slate-200 py-3 px-3 sm:px-6">
+            <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-stretch md:items-center gap-3">
+                
+                <!-- منطقة عرض الكلمات المختارة للجملة -->
+                <div id="sentence-strip" onclick="speakFullSentence()" title="اضغط لنطق الجملة كاملة" class="flex-1 min-h-[76px] sm:min-h-[86px] bg-white border-4 border-blue-300 rounded-2xl p-2 flex items-center gap-2 overflow-x-auto cursor-pointer shadow-inner transition hover:border-blue-400">
+                    <div id="sentence-placeholder" class="text-slate-400 font-bold text-base sm:text-lg px-4 flex items-center gap-2">
+                        <span>👆</span>
+                        <span>اختر البطاقات من الأسفل لتكوين جملة...</span>
+                    </div>
+                    <!-- سيتم إدراج البطاقات المختارة هنا ديناميكياً -->
+                </div>
+
+                <!-- أزرار التحكم في شريط الجملة -->
+                <div class="flex items-center justify-end gap-2 shrink-0">
+                    <!-- زر نطق الجملة بالكامل -->
+                    <button onclick="speakFullSentence()" class="flex-1 md:flex-initial bg-green-600 hover:bg-green-700 active:scale-95 text-white font-black text-lg px-6 py-4 rounded-2xl shadow-md transition flex items-center justify-center gap-2 border-b-4 border-green-800">
+                        <span class="text-2xl">🗣️</span>
+                        <span>انطق الجملة</span>
+                    </button>
+
+                    <!-- زر حذف آخر كلمة (Backspace) -->
+                    <button onclick="removeLastWord()" title="حذف آخر كلمة" class="bg-orange-100 hover:bg-orange-200 active:scale-95 text-orange-800 font-bold p-4 rounded-2xl transition border-2 border-orange-300 flex items-center justify-center">
+                        <span class="text-2xl">⌫</span>
+                    </button>
+
+                    <!-- زر مسح الكل -->
+                    <button onclick="clearSentence()" title="مسح الجملة بالكامل" class="bg-red-100 hover:bg-red-200 active:scale-95 text-red-700 font-bold p-4 rounded-2xl transition border-2 border-red-300 flex items-center justify-center">
+                        <span class="text-2xl">🗑️</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- المحتوى الرئيسي: التصنيفات وشبكة البطاقات -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 flex flex-col gap-5">
+        <!-- شريط البحث عن البطاقات -->
+<div class="w-full bg-white p-3 rounded-2xl shadow-sm border-2 border-slate-200">
+    <div class="flex items-center gap-2">
+        <span class="text-2xl">🔍</span>
+
+        <input
+            type="text"
+            id="card-search"
+            oninput="searchCards()"
+            placeholder="ابحث عن كلمة أو بطاقة..."
+            class="flex-1 px-4 py-3 rounded-xl border-2 border-slate-200 focus:border-blue-500 focus:outline-none text-lg font-bold"
+        >
+
+        <button
+            onclick="clearCardSearch()"
+            class="bg-red-100 hover:bg-red-200 text-red-700 px-4 py-3 rounded-xl font-bold"
+        >
+            ✕
+        </button>
+    </div>
+</div>
+        <!-- شريط التصنيفات (Categories Tabs) -->
+        <nav aria-label="تصنيفات البطاقات" class="flex items-center gap-2 sm:gap-3 overflow-x-auto pb-2 pt-1">
+            <!-- يتم توليد أزرار التصنيفات عبر JavaScript -->
+            <div id="categories-container" class="flex items-center gap-2 sm:gap-3 w-full"></div>
+        </nav>
+
+        <!-- تنبيه وضع التعديل النشط -->
+        <div id="edit-mode-banner" class="hidden bg-amber-100 border-2 border-amber-400 text-amber-950 px-4 py-3 rounded-2xl flex items-center justify-between">
+            <div class="flex items-center gap-2 font-bold">
+                <span class="text-xl">✏️</span>
+                <span>وضع التعديل مفعل: يمكنك الآن تعديل أو حذف أي بطاقة، أو استعادة البطاقات الافتراضية.</span>
+            </div>
+            <button onclick="confirmResetDefaults()" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 px-3 py-1.5 rounded-xl text-sm font-bold shadow-sm">
+                إعادة ضبط الافتراضي
+            </button>
+        </div>
+
+        <!-- شبكة البطاقات (Cards Grid) -->
+        <section id="cards-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 pb-10">
+            <!-- يتم توليد البطاقات هنا ديناميكياً -->
+        </section>
+
+    </main>
+
+    <!-- ========================================== -->
+    <!-- نافذة إضافة / تعديل بطاقة (Modal)          -->
+    <!-- ========================================== -->
+    <div id="card-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border-2 border-slate-200 my-auto">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
+                <h2 id="modal-title" class="text-2xl font-black text-slate-800">إضافة بطاقة تواصل جديدة</h2>
+                <button onclick="closeCardModal()" class="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold text-xl">✕</button>
+            </div>
+
+            <form id="card-form" onsubmit="saveCard(event)" class="space-y-4">
+                <input type="hidden" id="card-id">
+
+                <!-- النص / الكلمة -->
+                <div>
+                    <label for="card-text" class="block text-sm font-extrabold text-slate-700 mb-1">الكلمة أو العبارة (التي ستظهر وتُنطق):</label>
+                    <input type="text" id="card-text" required placeholder="مثال: أريد عصير تفاح" class="w-full px-4 py-3 rounded-2xl border-2 border-slate-300 focus:border-blue-500 focus:outline-none text-lg font-bold">
+                </div>
+
+                <!-- التصنيف -->
+                <div>
+                    <label for="card-category" class="block text-sm font-extrabold text-slate-700 mb-1">التصنيف:</label>
+                    <select id="card-category" class="w-full px-4 py-3 rounded-2xl border-2 border-slate-300 focus:border-blue-500 focus:outline-none text-base font-bold bg-white">
+                        <!-- يتم تعبئتها ديناميكياً -->
+                    </select>
+                </div>
+
+                <!-- اختيار نوع الصورة: رمز تعبيري أو صورة من الجهاز -->
+                <div>
+                    <label class="block text-sm font-extrabold text-slate-700 mb-2">الرمز التعبيري أو الصورة:</label>
+                    <div class="grid grid-cols-2 gap-3 mb-3">
+                        <button type="button" id="btn-type-emoji" onclick="switchIconType('emoji')" class="py-2.5 px-3 rounded-xl font-bold border-2 border-blue-600 bg-blue-50 text-blue-800 flex items-center justify-center gap-2">
+                            <span>😀</span> رمز تعبيري
+                        </button>
+                        <button type="button" id="btn-type-image" onclick="switchIconType('image')" class="py-2.5 px-3 rounded-xl font-bold border-2 border-slate-200 bg-slate-50 text-slate-600 flex items-center justify-center gap-2">
+                            <span>🖼️</span> صورة من جهازي
+                        </button>
+                    </div>
+
+                    <!-- حقل الرمز التعبيري -->
+                    <div id="emoji-input-group">
+                        <div class="flex items-center gap-3">
+                            <input type="text" id="card-emoji" value="⭐" maxlength="4" class="w-24 text-center text-4xl py-2 rounded-2xl border-2 border-slate-300 focus:border-blue-500 focus:outline-none">
+                            <div class="flex flex-wrap gap-1.5 flex-1 bg-slate-50 p-2 rounded-2xl border border-slate-200 max-h-24 overflow-y-auto">
+                                <!-- رموز سريعة للاختيار -->
+                                <button type="button" onclick="selectQuickEmoji('🍎')" class="text-2xl hover:scale-125 transition p-1">🍎</button>
+                                <button type="button" onclick="selectQuickEmoji('🥤')" class="text-2xl hover:scale-125 transition p-1">🥤</button>
+                                <button type="button" onclick="selectQuickEmoji('🍕')" class="text-2xl hover:scale-125 transition p-1">🍕</button>
+                                <button type="button" onclick="selectQuickEmoji('⚽')" class="text-2xl hover:scale-125 transition p-1">⚽</button>
+                                <button type="button" onclick="selectQuickEmoji('📱')" class="text-2xl hover:scale-125 transition p-1">📱</button>
+                                <button type="button" onclick="selectQuickEmoji('🚗')" class="text-2xl hover:scale-125 transition p-1">🚗</button>
+                                <button type="button" onclick="selectQuickEmoji('💊')" class="text-2xl hover:scale-125 transition p-1">💊</button>
+                                <button type="button" onclick="selectQuickEmoji('🧸')" class="text-2xl hover:scale-125 transition p-1">🧸</button>
+                                <button type="button" onclick="selectQuickEmoji('🎧')" class="text-2xl hover:scale-125 transition p-1">🎧</button>
+                                <button type="button" onclick="selectQuickEmoji('❤️')" class="text-2xl hover:scale-125 transition p-1">❤️</button>
+                                <button type="button" onclick="selectQuickEmoji('🚿')" class="text-2xl hover:scale-125 transition p-1">🚿</button>
+                                <button type="button" onclick="selectQuickEmoji('👕')" class="text-2xl hover:scale-125 transition p-1">👕</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- حقل رفع صورة من الجهاز -->
+                    <div id="image-input-group" class="hidden">
+                        <label class="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-blue-400 rounded-2xl cursor-pointer bg-blue-50/50 hover:bg-blue-50 transition">
+                            <div id="image-preview-container" class="flex flex-col items-center justify-center pt-2 pb-2">
+                                <span class="text-3xl mb-1">📸</span>
+                                <p class="text-sm font-bold text-blue-800">اضغط لاختيار صورة من جهازك</p>
+                                <p class="text-xs text-slate-500">يفضل صورة واضحة لشخص أو غرض مفضل</p>
+                            </div>
+                            <input type="file" id="card-image-file" accept="image/*" onchange="handleImageUpload(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- لون البطاقة (حسب نظام Fitzpatrick / رموز AAC القياسية) -->
+                <div>
+                    <label class="block text-sm font-extrabold text-slate-700 mb-2">لون إطار وخلفية البطاقة:</label>
+                    <div class="grid grid-cols-6 gap-2" id="color-picker-grid">
+                        <button type="button" data-color="blue" onclick="selectCardColor('blue')" class="h-10 rounded-xl bg-blue-100 border-4 border-blue-500 ring-2 ring-offset-2 ring-slate-800"></button>
+                        <button type="button" data-color="green" onclick="selectCardColor('green')" class="h-10 rounded-xl bg-emerald-100 border-4 border-emerald-500"></button>
+                        <button type="button" data-color="yellow" onclick="selectCardColor('yellow')" class="h-10 rounded-xl bg-amber-100 border-4 border-amber-500"></button>
+                        <button type="button" data-color="red" onclick="selectCardColor('red')" class="h-10 rounded-xl bg-rose-100 border-4 border-rose-500"></button>
+                        <button type="button" data-color="purple" onclick="selectCardColor('purple')" class="h-10 rounded-xl bg-purple-100 border-4 border-purple-500"></button>
+                        <button type="button" data-color="teal" onclick="selectCardColor('teal')" class="h-10 rounded-xl bg-teal-100 border-4 border-teal-500"></button>
+                    </div>
+                </div>
+
+                <!-- أزرار الحفظ والإلغاء -->
+                <div class="flex items-center gap-3 pt-4 border-t border-slate-100">
+                    <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-3.5 rounded-2xl shadow-md transition text-lg">
+                        💾 حفظ البطاقة
+                    </button>
+                    <button type="button" onclick="closeCardModal()" class="px-6 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl transition">
+                        إلغاء
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- نافذة قفل الأمان البسيط لوضع التعديل         -->
+    <!-- ========================================== -->
+    <div id="lock-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border-2 border-slate-200 text-center">
+            <div class="w-16 h-16 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-3">
+                🔐
+            </div>
+            <h3 class="text-xl font-black text-slate-800 mb-1">قفل وضع التعديل</h3>
+            <p class="text-sm text-slate-600 mb-4 font-medium">لمنع الحذف بالخطأ، يرجى حل المسألة البسيطة التالية لفتح التعديل:</p>
+            
+            <div class="bg-slate-100 py-3 px-4 rounded-2xl text-2xl font-black text-slate-800 mb-4 tracking-wider" dir="ltr">
+                <span id="math-question">5 + 3 = ?</span>
+            </div>
+
+            <input type="number" id="math-answer" placeholder="أدخل الإجابة هنا" class="w-full text-center text-xl font-bold py-3 px-4 rounded-2xl border-2 border-slate-300 focus:border-blue-500 focus:outline-none mb-4">
+
+            <div class="flex gap-2">
+                <button onclick="verifyLockAnswer()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-2xl transition">
+                    فتح القفل
+                </button>
+                <button onclick="closeLockModal()" class="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl transition">
+                    إلغاء
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- نافذة تأكيد إعادة الضبط (بديل confirm)     -->
+    <!-- ========================================== -->
+    <div id="reset-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border-2 border-slate-200 text-center">
+            <div class="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-3">
+                ⚠️
+            </div>
+            <h3 class="text-xl font-black text-slate-800 mb-2">إعادة ضبط البطاقات؟</h3>
+            <p class="text-sm text-slate-600 mb-5 font-medium">سيتم حذف البطاقات المخصصة واستعادة جميع البطاقات الافتراضية الأساسية. هل أنت متأكد؟</p>
+            <div class="flex gap-3">
+                <button onclick="executeResetDefaults()" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-2xl transition">
+                    نعم، استعادة الكل
+                </button>
+                <button onclick="closeResetModal()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-2xl transition">
+                    تراجع
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- نافذة إعدادات الصوت والنطق (Settings Modal) -->
+    <!-- ========================================== -->
+    <div id="settings-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-2 border-slate-200">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
+                <h2 class="text-2xl font-black text-slate-800 flex items-center gap-2">
+                    <span>⚙️</span> إعدادات الصوت والنطق
+                </h2>
+                <button onclick="closeSettingsModal()" class="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold text-xl">✕</button>
+            </div>
+
+            <div class="space-y-5">
+                <!-- اختيار الصوت العربي -->
+                <div>
+                    <label for="voice-select" class="block text-sm font-extrabold text-slate-700 mb-1">اختر الصوت المتاح في جهازك:</label>
+                    <select id="voice-select" onchange="saveVoiceSettings()" class="w-full px-4 py-3 rounded-2xl border-2 border-slate-300 focus:border-blue-500 focus:outline-none text-sm font-bold bg-white">
+                        <option value="">الصوت العربي الافتراضي التلقائي</option>
+                    </select>
+                    <p class="text-xs text-slate-500 mt-1">ملاحظة: تعتمد الأصوات المتاحة على نظام التشغيل والمتصفح لديك.</p>
+                </div>
+
+                <!-- سرعة النطق -->
+                <div>
+                    <div class="flex justify-between text-sm font-extrabold text-slate-700 mb-1">
+                        <label for="voice-rate">سرعة النطق:</label>
+                        <span id="rate-value" class="text-blue-600">0.95x (طبيعي)</span>
+                    </div>
+                    <input type="range" id="voice-rate" min="0.5" max="1.5" step="0.05" value="0.95" oninput="updateRangeLabels(); saveVoiceSettings()" class="w-full accent-blue-600 h-2 bg-slate-200 rounded-lg cursor-pointer">
+                    <div class="flex justify-between text-xs text-slate-400 font-bold mt-1">
+                        <span>بطيء جداً</span>
+                        <span>متوسط</span>
+                        <span>سريع</span>
+                    </div>
+                </div>
+
+                <!-- درجة حدة الصوت (Pitch) -->
+                <div>
+                    <div class="flex justify-between text-sm font-extrabold text-slate-700 mb-1">
+                        <label for="voice-pitch">نبرة / درجة الصوت:</label>
+                        <span id="pitch-value" class="text-blue-600">1.0</span>
+                    </div>
+                    <input type="range" id="voice-pitch" min="0.6" max="1.4" step="0.1" value="1.0" oninput="updateRangeLabels(); saveVoiceSettings()" class="w-full accent-blue-600 h-2 bg-slate-200 rounded-lg cursor-pointer">
+                    <div class="flex justify-between text-xs text-slate-400 font-bold mt-1">
+                        <span>غليظ / عميق</span>
+                        <span>طبيعي</span>
+                        <span>حاد / طفولي</span>
+                    </div>
+                </div>
+
+                <!-- زر تجربة الصوت -->
+                <button onclick="testVoiceSettings()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3.5 rounded-2xl shadow-md transition flex items-center justify-center gap-2 text-lg">
+                    <span>🔊</span> تجربة الصوت الآن
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- البرمجة والمنطق التفاعلي (JavaScript)        -->
+    <!-- ========================================== -->
+    <script>
+        // 1. تعريف التصنيفات الأساسية
+        const CATEGORIES = [
+            { id: 'all', name: 'الكل', icon: '🌟', color: 'slate' },
+            { id: 'needs', name: 'احتياجات أساسية', icon: '💧', color: 'blue' },
+            { id: 'feelings', name: 'مشاعر', icon: '😊', color: 'yellow' },
+            { id: 'people', name: 'أشخاص', icon: '👨‍👩‍👧‍👦', color: 'purple' },
+            { id: 'activities', name: 'أنشطة وأماكن', icon: '🏠', color: 'teal' },
+            { id: 'quick', name: 'ردود سريعة', icon: '💬', color: 'green' }
+        ];
+
+        // 2. البيانات الافتراضية للبطاقات (مرتبة بعناية لحياة المستخدم اليومية)
+        const DEFAULT_CARDS = [
+            // احتياجات أساسية
+            { id: 'n1', text: 'أريد', category: 'needs', type: 'emoji', icon: '🙋‍♂️', color: 'green' },
+            { id: 'n2', text: 'لا أريد', category: 'needs', type: 'emoji', icon: '🙅‍♂️', color: 'red' },
+            { id: 'n3', text: 'ماء', category: 'needs', type: 'emoji', icon: '💧', color: 'blue' },
+            { id: 'n4', text: 'طعام', category: 'needs', type: 'emoji', icon: '🍽️', color: 'blue' },
+            { id: 'n5', text: 'حمام', category: 'needs', type: 'emoji', icon: '🚻', color: 'blue' },
+            { id: 'n6', text: 'نوم', category: 'needs', type: 'emoji', icon: '😴', color: 'blue' },
+            { id: 'n7', text: 'مساعدة', category: 'needs', type: 'emoji', icon: '🆘', color: 'red' },
+            { id: 'n8', text: 'ألم', category: 'needs', type: 'emoji', icon: '🤕', color: 'red' },
+
+            // مشاعر
+            { id: 'f1', text: 'سعيد', category: 'feelings', type: 'emoji', icon: '😄', color: 'yellow' },
+            { id: 'f2', text: 'حزين', category: 'feelings', type: 'emoji', icon: '😢', color: 'yellow' },
+            { id: 'f3', text: 'غاضب', category: 'feelings', type: 'emoji', icon: '😠', color: 'red' },
+            { id: 'f4', text: 'خائف', category: 'feelings', type: 'emoji', icon: '😨', color: 'yellow' },
+            { id: 'f5', text: 'متعب', category: 'feelings', type: 'emoji', icon: '😫', color: 'yellow' },
+            { id: 'f6', text: 'متحمس', category: 'feelings', type: 'emoji', icon: '🤩', color: 'yellow' },
+
+            // أشخاص
+            { id: 'p1', text: 'أمي', category: 'people', type: 'emoji', icon: '👩', color: 'purple' },
+            { id: 'p2', text: 'أبي', category: 'people', type: 'emoji', icon: '👨', color: 'purple' },
+            { id: 'p3', text: 'أخي', category: 'people', type: 'emoji', icon: '👦', color: 'purple' },
+            { id: 'p4', text: 'أختي', category: 'people', type: 'emoji', icon: '👧', color: 'purple' },
+            { id: 'p5', text: 'طبيب', category: 'people', type: 'emoji', icon: '🩺', color: 'purple' },
+            { id: 'p6', text: 'معلم', category: 'people', type: 'emoji', icon: '👨‍🏫', color: 'purple' },
+            { id: 'p7', text: 'صديقي', category: 'people', type: 'emoji', icon: '🤝', color: 'purple' },
+
+            // أنشطة وأماكن
+            { id: 'a1', text: 'البيت', category: 'activities', type: 'emoji', icon: '🏠', color: 'teal' },
+            { id: 'a2', text: 'المدرسة', category: 'activities', type: 'emoji', icon: '🏫', color: 'teal' },
+            { id: 'a3', text: 'اللعب', category: 'activities', type: 'emoji', icon: '🎮', color: 'teal' },
+            { id: 'a4', text: 'التلفاز', category: 'activities', type: 'emoji', icon: '📺', color: 'teal' },
+            { id: 'a5', text: 'الخروج', category: 'activities', type: 'emoji', icon: '🌳', color: 'teal' },
+            { id: 'a6', text: 'الدراسة', category: 'activities', type: 'emoji', icon: '📚', color: 'teal' },
+
+            // ردود سريعة
+            { id: 'q1', text: 'نعم', category: 'quick', type: 'emoji', icon: '✅', color: 'green' },
+            { id: 'q2', text: 'لا', category: 'quick', type: 'emoji', icon: '❌', color: 'red' },
+            { id: 'q3', text: 'شكراً', category: 'quick', type: 'emoji', icon: '🙏', color: 'green' },
+            { id: 'q4', text: 'من فضلك', category: 'quick', type: 'emoji', icon: '🥺', color: 'green' },
+            { id: 'q5', text: 'مرحباً', category: 'quick', type: 'emoji', icon: '👋', color: 'green' },
+            { id: 'q6', text: 'مع السلامة', category: 'quick', type: 'emoji', icon: '🖐️', color: 'green' }
+        ];
+
+        // خريطة الألوان لتوفير تباين عالي ومريح للعين
+        const COLOR_STYLES = {
+            blue:   { bg: 'bg-blue-50',    border: 'border-blue-400',    hover: 'hover:bg-blue-100',    text: 'text-blue-950',    badge: 'bg-blue-200 text-blue-900' },
+            green:  { bg: 'bg-emerald-50', border: 'border-emerald-400', hover: 'hover:bg-emerald-100', text: 'text-emerald-950', badge: 'bg-emerald-200 text-emerald-900' },
+            yellow: { bg: 'bg-amber-50',   border: 'border-amber-400',   hover: 'hover:bg-amber-100',   text: 'text-amber-950',   badge: 'bg-amber-200 text-amber-900' },
+            red:    { bg: 'bg-rose-50',    border: 'border-rose-400',    hover: 'hover:bg-rose-100',    text: 'text-rose-950',    badge: 'bg-rose-200 text-rose-900' },
+            purple: { bg: 'bg-purple-50',  border: 'border-purple-400',  hover: 'hover:bg-purple-100',  text: 'text-purple-950',  badge: 'bg-purple-200 text-purple-900' },
+            teal:   { bg: 'bg-teal-50',    border: 'border-teal-400',    hover: 'hover:bg-teal-100',    text: 'text-teal-950',    badge: 'bg-teal-200 text-teal-900' }
+        };
+
+        // 3. حالة التطبيق (Application State)
+        let cards = [];
+        let currentCategory = 'all';
+        let sentenceList = [];
+        let isInstantSpeak = true;
+        let isEditMode = false;
+        let mathSolution = 0;
+
+        // متغيرات نموذج إضافة/تعديل البطاقة
+        let selectedIconType = 'emoji';
+        let uploadedImageDataUrl = '';
+        let selectedCardColor = 'blue';
+
+        // إعدادات الصوت
+        let voiceSettings = {
+            voiceURI: '',
+            rate: 0.95,
+            pitch: 1.0
+        };
+        let availableVoices = [];
+
+        // 4. التهيئة عند تحميل الصفحة
+        window.onload = function () {
+            loadFromStorage();
+            initSpeechSynthesis();
+            renderCategories();
+            renderCards();
+            populateCategorySelect();
+        };
+
+        // تحميل البيانات من LocalStorage
+        function loadFromStorage() {
+            try {
+                const savedCards = localStorage.getItem('aac_arabic_cards_v1');
+                if (savedCards) {
+                    cards = JSON.parse(savedCards);
+                } else {
+                    cards = [...DEFAULT_CARDS];
+                    saveCardsToStorage();
+                }
+
+                const savedInstant = localStorage.getItem('aac_instant_speak');
+                if (savedInstant !== null) {
+                    isInstantSpeak = JSON.parse(savedInstant);
+                    updateInstantSpeakUI();
+                }
+
+                const savedVoice = localStorage.getItem('aac_voice_settings');
+                if (savedVoice) {
+                    voiceSettings = { ...voiceSettings, ...JSON.parse(savedVoice) };
+                    document.getElementById('voice-rate').value = voiceSettings.rate;
+                    document.getElementById('voice-pitch').value = voiceSettings.pitch;
+                    updateRangeLabels();
+                }
+            } catch (e) {
+                console.error('خطأ في تحميل البيانات من التخزين المحلي:', e);
+                cards = [...DEFAULT_CARDS];
+            }
+        }
+
+        function saveCardsToStorage() {
+            try {
+                localStorage.setItem('aac_arabic_cards_v1', JSON.stringify(cards));
+            } catch (e) {
+                showToast('⚠️ مساحة التخزين ممتلئة، حاول استخدام صور أصغر حجماً');
+            }
+        }
+
+        // 5. إعداد محرك النطق الصوتي (Web Speech API)
+        function initSpeechSynthesis() {
+            if (!('speechSynthesis' in window)) {
+                showToast('⚠️ متصفحك لا يدعم ميزة النطق الصوتي');
+                return;
+            }
+
+            const loadVoices = () => {
+                availableVoices = window.speechSynthesis.getVoices();
+                const voiceSelect = document.getElementById('voice-select');
+                voiceSelect.innerHTML = '<option value="">الصوت العربي التلقائي (الأفضل)</option>';
+
+                // تصفية الأصوات العربية أولاً ثم باقي الأصوات
+                const arabicVoices = availableVoices.filter(v => v.lang.includes('ar'));
+                const otherVoices = availableVoices.filter(v => !v.lang.includes('ar'));
+
+                if (arabicVoices.length > 0) {
+                    const groupAr = document.createElement('optgroup');
+                    groupAr.label = 'الأصوات العربية المتاحة';
+                    arabicVoices.forEach(voice => {
+                        const opt = document.createElement('option');
+                        opt.value = voice.voiceURI;
+                        opt.textContent = `${voice.name} (${voice.lang})`;
+                        if (voice.voiceURI === voiceSettings.voiceURI) opt.selected = true;
+                        groupAr.appendChild(opt);
+                    });
+                    voiceSelect.appendChild(groupAr);
+                }
+
+                if (otherVoices.length > 0) {
+                    const groupOther = document.createElement('optgroup');
+                    groupOther.label = 'أصوات أخرى في النظام';
+                    otherVoices.slice(0, 10).forEach(voice => {
+                        const opt = document.createElement('option');
+                        opt.value = voice.voiceURI;
+                        opt.textContent = `${voice.name} (${voice.lang})`;
+                        if (voice.voiceURI === voiceSettings.voiceURI) opt.selected = true;
+                        groupOther.appendChild(opt);
+                    });
+                    voiceSelect.appendChild(groupOther);
+                }
+            };
+
+            loadVoices();
+            if (window.speechSynthesis.onvoiceschanged !== undefined) {
+                window.speechSynthesis.onvoiceschanged = loadVoices;
+            }
+        }
+
+        // دالة النطق الرئيسية
+        function speakText(text) {
+            if (!text || !('speechSynthesis' in window)) return;
+
+            // إيقاف أي نطق حالي لعدم تداخل الأصوات
+            window.speechSynthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'ar-SA';
+            utterance.rate = parseFloat(voiceSettings.rate) || 0.95;
+            utterance.pitch = parseFloat(voiceSettings.pitch) || 1.0;
+
+            // اختيار الصوت المحدد أو البحث عن أفضل صوت عربي
+            if (voiceSettings.voiceURI) {
+                const chosen = availableVoices.find(v => v.voiceURI === voiceSettings.voiceURI);
+                if (chosen) utterance.voice = chosen;
+            } else {
+                const arVoice = availableVoices.find(v => v.lang.includes('ar-SA')) ||
+                                availableVoices.find(v => v.lang.includes('ar-EG')) ||
+                                availableVoices.find(v => v.lang.includes('ar'));
+                if (arVoice) utterance.voice = arVoice;
+            }
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // 6. جرس جذب الانتباه باستخدام Web Audio API (بدون ملفات خارجية)
+        function playAttentionBell() {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioContext();
+
+                // نغمة جرس مزدوجة لطيفة وواضحة
+                const playTone = (freq, startTime, duration) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, startTime);
+
+                    gain.gain.setValueAtTime(0.01, startTime);
+                    gain.gain.exponentialRampToValueAtTime(0.4, startTime + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    osc.start(startTime);
+                    osc.stop(startTime + duration);
+                };
+
+                const now = ctx.currentTime;
+                playTone(880, now, 0.5);        // نغمة A5
+                playTone(1174.66, now + 0.18, 0.7); // نغمة D6
+
+                showToast('🔔 تم إرسال تنبيه صوتي');
+            } catch (e) {
+                speakText('من فضلك، انتبه إليّ');
+            }
+        }
+
+        // 7. رسم التصنيفات والبطاقات
+        function renderCategories() {
+            const container = document.getElementById('categories-container');
+            container.innerHTML = '';
+
+            CATEGORIES.forEach(cat => {
+                const isActive = currentCategory === cat.id;
+                const btn = document.createElement('button');
+                btn.onclick = () => {
+                    currentCategory = cat.id;
+                    renderCategories();
+                    renderCards();
+                };
+
+                btn.className = isActive
+                    ? 'shrink-0 bg-slate-900 text-white font-extrabold px-5 py-3 rounded-2xl shadow-md flex items-center gap-2 text-base sm:text-lg transition transform scale-105'
+                    : 'shrink-0 bg-white hover:bg-slate-200 text-slate-700 font-bold px-4 py-3 rounded-2xl border-2 border-slate-200 flex items-center gap-2 text-base sm:text-lg transition';
+
+                btn.innerHTML = `
+                    <span class="text-2xl">${cat.icon}</span>
+                    <span>${cat.name}</span>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function renderCards() {
+            const grid = document.getElementById('cards-grid');
+            grid.innerHTML = '';
+
+            const filteredCards = currentCategory === 'all'
+                ? cards
+                : cards.filter(c => c.category === currentCategory);
+
+            if (filteredCards.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full text-center py-12 bg-white rounded-3xl border-2 border-dashed border-slate-300">
+                        <div class="text-5xl mb-3">📭</div>
+                        <p class="text-xl font-bold text-slate-600 mb-3">لا توجد بطاقات في هذا التصنيف حالياً</p>
+                        <button onclick="openCardModal()" class="bg-blue-600 text-white font-bold px-6 py-3 rounded-2xl shadow hover:bg-blue-700">
+                            ➕ أضف أول بطاقة هنا
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            filteredCards.forEach(card => {
+                const style = COLOR_STYLES[card.color] || COLOR_STYLES.blue;
+                const cardEl = document.createElement('div');
+
+                cardEl.className = `relative group ${style.bg} ${style.hover} border-4 ${style.border} rounded-3xl p-3 sm:p-4 flex flex-col items-center justify-between aspect-square cursor-pointer shadow-sm hover:shadow-md active:scale-95 transition-all duration-150 ${isEditMode ? 'edit-mode-card' : ''}`;
+
+                // محتوى الأيقونة (إما رمز تعبيري كبير أو صورة مرفوعة)
+                let mediaHtml = '';
+                if (card.type === 'image' && card.imageUrl) {
+                    mediaHtml = `
+                        <div class="w-full h-24 sm:h-28 md:h-32 flex items-center justify-center overflow-hidden rounded-2xl bg-white/80 p-1">
+                            <img src="${card.imageUrl}" alt="${card.text}" onerror="this.onerror=null; this.src='https://placehold.co/200x200/e2e8f0/475569?text=صورة';" class="w-full h-full object-contain rounded-xl">
+                        </div>
+                    `;
+                } else {
+                    mediaHtml = `
+                        <div class="flex-1 flex items-center justify-center text-5xl sm:text-6xl md:text-7xl drop-shadow-sm transition-transform group-hover:scale-110">
+                            ${card.icon || '💬'}
+                        </div>
+                    `;
+                }
+
+                // أزرار التعديل والحذف تظهر فقط في وضع التعديل
+                const editControlsHtml = isEditMode ? `
+                    <div class="absolute -top-3 -left-3 flex gap-1.5 z-10" onclick="event.stopPropagation()">
+                        <button onclick="openCardModal('${card.id}')" title="تعديل البطاقة" class="w-10 h-10 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg flex items-center justify-center text-base border-2 border-white">
+                            ✏️
+                        </button>
+                        <button onclick="deleteCard('${card.id}')" title="حذف البطاقة" class="w-10 h-10 bg-red-600 hover:bg-red-700 text-white rounded-full shadow-lg flex items-center justify-center text-base border-2 border-white">
+                            🗑️
+                        </button>
+                    </div>
+                ` : '';
+
+                cardEl.innerHTML = `
+                    ${editControlsHtml}
+                    ${mediaHtml}
+                    <div class="w-full text-center mt-2 bg-white/90 py-1.5 px-2 rounded-2xl border border-black/5">
+                        <span class="block font-black text-lg sm:text-xl md:text-2xl ${style.text} truncate">${card.text}</span>
+                    </div>
+                `;
+
+                // عند الضغط على البطاقة
+                cardEl.onclick = () => {
+                    if (isEditMode) {
+                        openCardModal(card.id);
+                        return;
+                    }
+                    handleCardClick(card, cardEl);
+                };
+
+                grid.appendChild(cardEl);
+            });
+        }
+
+        // 8. التفاعل عند الضغط على بطاقة + شريط الجملة
+        function handleCardClick(card, element) {
+            // تأثير بصري نبضي
+            element.classList.remove('speaking-active');
+            void element.offsetWidth; // إعادة تشغيل الأنيميشن
+            element.classList.add('speaking-active');
+
+            // نطق الكلمة فوراً إذا كان الخيار مفعلاً
+            if (isInstantSpeak) {
+                speakText(card.text);
+            }
+
+            // إضافة البطاقة إلى شريط الجملة (بحد أقصى 12 كلمة لسهولة القراءة)
+            if (sentenceList.length >= 12) {
+                showToast('⚠️ وصلت للحد الأقصى لطول الجملة');
+                return;
+            }
+
+            sentenceList.push({ ...card, uid: Date.now() + Math.random() });
+            renderSentenceStrip();
+        }
+
+        function renderSentenceStrip() {
+            const strip = document.getElementById('sentence-strip');
+            const placeholder = document.getElementById('sentence-placeholder');
+
+            if (sentenceList.length === 0) {
+                strip.innerHTML = '';
+                strip.appendChild(placeholder);
+                placeholder.classList.remove('hidden');
+                return;
+            }
+
+            strip.innerHTML = '';
+            sentenceList.forEach((item, index) => {
+                const style = COLOR_STYLES[item.color] || COLOR_STYLES.blue;
+                const chip = document.createElement('div');
+                chip.className = `shrink-0 ${style.bg} border-2 ${style.border} rounded-xl px-3 py-1.5 flex items-center gap-2 shadow-sm hover:opacity-90 transition`;
+                
+                // عند الضغط على الكلمة داخل الشريط يتم حذفها
+                chip.onclick = (e) => {
+                    e.stopPropagation();
+                    sentenceList.splice(index, 1);
+                    renderSentenceStrip();
+                };
+                chip.title = 'اضغط لإزالة هذه الكلمة';
+
+                const iconPart = (item.type === 'image' && item.imageUrl)
+                    ? `<img src="${item.imageUrl}" class="w-8 h-8 object-contain rounded-md bg-white">`
+                    : `<span class="text-2xl">${item.icon}</span>`;
+
+                chip.innerHTML = `
+                    ${iconPart}
+                    <span class="font-extrabold text-base sm:text-lg ${style.text}">${item.text}</span>
+                `;
+                strip.appendChild(chip);
+            });
+
+            // التمرير التلقائي لآخر كلمة مضافة
+            strip.scrollLeft = -strip.scrollWidth;
+        }
+
+        function speakFullSentence() {
+            if (sentenceList.length === 0) {
+                showToast('ℹ️ اختر بعض البطاقات أولاً لتكوين جملة');
+                return;
+            }
+            const fullText = sentenceList.map(item => item.text).join(' ');
+            speakText(fullText);
+
+            // وميض لشريط الجملة أثناء النطق
+            const strip = document.getElementById('sentence-strip');
+            strip.classList.add('ring-4', 'ring-green-400');
+            setTimeout(() => strip.classList.remove('ring-4', 'ring-green-400'), 600);
+        }
+
+        function removeLastWord() {
+            if (sentenceList.length > 0) {
+                sentenceList.pop();
+                renderSentenceStrip();
+            }
+        }
+
+        function clearSentence() {
+            sentenceList = [];
+            renderSentenceStrip();
+            window.speechSynthesis.cancel();
+        }
+
+        // تبديل خيار النطق الفوري
+        function toggleInstantSpeak() {
+            isInstantSpeak = !isInstantSpeak;
+            localStorage.setItem('aac_instant_speak', JSON.stringify(isInstantSpeak));
+            updateInstantSpeakUI();
+            showToast(isInstantSpeak ? '🔊 تم تفعيل النطق الفوري عند الضغط' : '🔇 تم إيقاف النطق الفوري (وضع بناء الجملة فقط)');
+        }
+
+        function updateInstantSpeakUI() {
+            const btn = document.getElementById('toggle-instant-speak');
+            const icon = document.getElementById('instant-speak-icon');
+            const text = document.getElementById('instant-speak-text');
+
+            if (isInstantSpeak) {
+                btn.className = 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold px-3.5 py-2.5 rounded-2xl transition flex items-center gap-2 border-2 border-emerald-400';
+                icon.textContent = '🔊';
+                text.textContent = 'نطق فوري: مفعل';
+            } else {
+                btn.className = 'bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-3.5 py-2.5 rounded-2xl transition flex items-center gap-2 border-2 border-slate-300';
+                icon.textContent = '🔇';
+                text.textContent = 'نطق فوري: متوقف';
+            }
+        }
+
+        // 9. إدارة وضع التعديل وقفل الأمان (Edit Mode & Lock)
+        function handleEditModeToggle() {
+            if (isEditMode) {
+                // إغلاق وضع التعديل مباشرة
+                isEditMode = false;
+                updateEditModeUI();
+                renderCards();
+                showToast('🔒 تم قفل وضع التعديل');
+            } else {
+                // فتح نافذة مسألة رياضية بسيطة لحماية البطاقات من العبث
+                const num1 = Math.floor(Math.random() * 8) + 2;
+                const num2 = Math.floor(Math.random() * 8) + 1;
+                mathSolution = num1 + num2;
+                document.getElementById('math-question').textContent = `${num1} + ${num2} = ?`;
+                document.getElementById('math-answer').value = '';
+                document.getElementById('lock-modal').classList.remove('hidden');
+                document.getElementById('lock-modal').classList.add('flex');
+                setTimeout(() => document.getElementById('math-answer').focus(), 100);
+            }
+        }
+
+        function verifyLockAnswer() {
+            const userAns = parseInt(document.getElementById('math-answer').value, 10);
+            if (userAns === mathSolution) {
+                closeLockModal();
+                isEditMode = true;
+                updateEditModeUI();
+                renderCards();
+                showToast('🔓 تم فتح وضع التعديل بنجاح');
+            } else {
+                showToast('❌ الإجابة غير صحيحة، حاول مرة أخرى');
+                document.getElementById('math-answer').value = '';
+                document.getElementById('math-answer').focus();
+            }
+        }
+
+        function closeLockModal() {
+            document.getElementById('lock-modal').classList.add('hidden');
+            document.getElementById('lock-modal').classList.remove('flex');
+        }
+
+        function updateEditModeUI() {
+            const btn = document.getElementById('edit-mode-btn');
+            const icon = document.getElementById('edit-lock-icon');
+            const text = document.getElementById('edit-mode-text');
+            const banner = document.getElementById('edit-mode-banner');
+
+            if (isEditMode) {
+                btn.className = 'bg-amber-400 hover:bg-amber-500 text-amber-950 font-extrabold px-3.5 py-2.5 rounded-2xl transition flex items-center gap-2 border-2 border-amber-600 shadow-sm';
+                icon.textContent = '🔓';
+                text.textContent = 'إنهاء التعديل';
+                banner.classList.remove('hidden');
+            } else {
+                btn.className = 'bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold px-3.5 py-2.5 rounded-2xl transition flex items-center gap-2 border-2 border-slate-300';
+                icon.textContent = '🔒';
+                text.textContent = 'تعديل';
+                banner.classList.add('hidden');
+            }
+        }
+
+        // 10. إضافة وتعديل وحذف البطاقات المخصصة (Custom Cards)
+        function populateCategorySelect() {
+            const select = document.getElementById('card-category');
+            select.innerHTML = '';
+            CATEGORIES.filter(c => c.id !== 'all').forEach(cat => {
+                const opt = document.createElement('option');
+                opt.value = cat.id;
+                opt.textContent = `${cat.icon} ${cat.name}`;
+                select.appendChild(opt);
+            });
+        }
+
+        function openCardModal(editCardId = null) {
+            const modal = document.getElementById('card-modal');
+            const form = document.getElementById('card-form');
+            form.reset();
+            uploadedImageDataUrl = '';
+
+            if (editCardId) {
+                const card = cards.find(c => c.id === editCardId);
+                if (!card) return;
+                document.getElementById('modal-title').textContent = 'تعديل البطاقة';
+                document.getElementById('card-id').value = card.id;
+                document.getElementById('card-text').value = card.text;
+                document.getElementById('card-category').value = card.category;
+                selectCardColor(card.color || 'blue');
+
+                if (card.type === 'image' && card.imageUrl) {
+                    switchIconType('image');
+                    uploadedImageDataUrl = card.imageUrl;
+                    document.getElementById('image-preview-container').innerHTML = `
+                        <img src="${card.imageUrl}" class="h-24 object-contain rounded-xl">
+                        <span class="text-xs text-blue-700 font-bold mt-1">اضغط لتغيير الصورة</span>
+                    `;
+                } else {
+                    switchIconType('emoji');
+                    document.getElementById('card-emoji').value = card.icon || '⭐';
+                }
+            } else {
+                document.getElementById('modal-title').textContent = 'إضافة بطاقة تواصل جديدة';
+                document.getElementById('card-id').value = '';
+                document.getElementById('card-category').value = currentCategory === 'all' ? 'needs' : currentCategory;
+                switchIconType('emoji');
+                document.getElementById('card-emoji').value = '⭐';
+                selectCardColor('blue');
+                resetImagePreview();
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeCardModal() {
+            const modal = document.getElementById('card-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function switchIconType(type) {
+            selectedIconType = type;
+            const btnEmoji = document.getElementById('btn-type-emoji');
+            const btnImage = document.getElementById('btn-type-image');
+            const groupEmoji = document.getElementById('emoji-input-group');
+            const groupImage = document.getElementById('image-input-group');
+
+            if (type === 'emoji') {
+                btnEmoji.className = 'py-2.5 px-3 rounded-xl font-bold border-2 border-blue-600 bg-blue-50 text-blue-800 flex items-center justify-center gap-2';
+                btnImage.className = 'py-2.5 px-3 rounded-xl font-bold border-2 border-slate-200 bg-slate-50 text-slate-600 flex items-center justify-center gap-2';
+                groupEmoji.classList.remove('hidden');
+                groupImage.classList.add('hidden');
+            } else {
+                btnImage.className = 'py-2.5 px-3 rounded-xl font-bold border-2 border-blue-600 bg-blue-50 text-blue-800 flex items-center justify-center gap-2';
+                btnEmoji.className = 'py-2.5 px-3 rounded-xl font-bold border-2 border-slate-200 bg-slate-50 text-slate-600 flex items-center justify-center gap-2';
+                groupImage.classList.remove('hidden');
+                groupEmoji.classList.add('hidden');
+            }
+        }
+
+        function selectQuickEmoji(emoji) {
+            document.getElementById('card-emoji').value = emoji;
+        }
+
+        function selectCardColor(color) {
+            selectedCardColor = color;
+            const buttons = document.querySelectorAll('#color-picker-grid button');
+            buttons.forEach(btn => {
+                if (btn.dataset.color === color) {
+                    btn.classList.add('ring-2', 'ring-offset-2', 'ring-slate-800');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-offset-2', 'ring-slate-800');
+                }
+            });
+        }
+
+        // معالجة رفع الصورة وتحويلها إلى Data URL مصغر للحفاظ على مساحة التخزين
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                const img = new Image();
+                img.onload = function () {
+                    // ضغط أبعاد الصورة لتكون خفيفة وسريعة في LocalStorage
+                    const canvas = document.createElement('canvas');
+                    const MAX_SIZE = 250;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > height) {
+                        if (width > MAX_SIZE) {
+                            height *= MAX_SIZE / width;
+                            width = MAX_SIZE;
+                        }
+                    } else {
+                        if (height > MAX_SIZE) {
+                            width *= MAX_SIZE / height;
+                            height = MAX_SIZE;
+                        }
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    uploadedImageDataUrl = canvas.toDataURL('image/webp', 0.8);
+                    document.getElementById('image-preview-container').innerHTML = `
+                        <img src="${uploadedImageDataUrl}" class="h-24 object-contain rounded-xl">
+                        <span class="text-xs text-green-700 font-bold mt-1">✅ تم تحميل الصورة بنجاح</span>
+                    `;
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function resetImagePreview() {
+            document.getElementById('image-preview-container').innerHTML = `
+                <span class="text-3xl mb-1">📸</span>
+                <p class="text-sm font-bold text-blue-800">اضغط لاختيار صورة من جهازك</p>
+                <p class="text-xs text-slate-500">يفضل صورة واضحة لشخص أو غرض مفضل</p>
+            `;
+        }
+
+        function saveCard(event) {
+            event.preventDefault();
+            const id = document.getElementById('card-id').value;
+            const text = document.getElementById('card-text').value.trim();
+            const category = document.getElementById('card-category').value;
+            const emoji = document.getElementById('card-emoji').value.trim() || '💬';
+
+            if (!text) {
+                showToast('⚠️ يرجى كتابة الكلمة أو العبارة');
+                return;
+            }
+
+            if (selectedIconType === 'image' && !uploadedImageDataUrl) {
+                showToast('⚠️ يرجى اختيار صورة من جهازك أو التبديل إلى رمز تعبيري');
+                return;
+            }
+
+            const cardData = {
+                id: id || 'custom_' + Date.now(),
+                text: text,
+                category: category,
+                type: selectedIconType,
+                icon: emoji,
+                imageUrl: selectedIconType === 'image' ? uploadedImageDataUrl : '',
+                color: selectedCardColor
+            };
+
+            if (id) {
+                const index = cards.findIndex(c => c.id === id);
+                if (index !== -1) cards[index] = cardData;
+                showToast('✅ تم تحديث البطاقة بنجاح');
+            } else {
+                cards.unshift(cardData); // إضافة البطاقة الجديدة في البداية لسهولة الوصول
+                showToast('✅ تمت إضافة البطاقة الجديدة');
+            }
+
+            saveCardsToStorage();
+            closeCardModal();
+            renderCards();
+        }
+
+        function deleteCard(cardId) {
+            cards = cards.filter(c => c.id !== cardId);
+            saveCardsToStorage();
+            renderCards();
+            showToast('🗑️ تم حذف البطاقة');
+        }
+
+        // 11. استعادة الإعدادات الافتراضية
+        function confirmResetDefaults() {
+            document.getElementById('reset-modal').classList.remove('hidden');
+            document.getElementById('reset-modal').classList.add('flex');
+        }
+
+        function closeResetModal() {
+            document.getElementById('reset-modal').classList.add('hidden');
+            document.getElementById('reset-modal').classList.remove('flex');
+        }
+
+        function executeResetDefaults() {
+            cards = [...DEFAULT_CARDS];
+            saveCardsToStorage();
+            closeResetModal();
+            renderCards();
+            showToast('🔄 تمت استعادة جميع البطاقات الافتراضية');
+        }
+
+        // 12. نافذة إعدادات الصوت
+        function openSettingsModal() {
+            document.getElementById('settings-modal').classList.remove('hidden');
+            document.getElementById('settings-modal').classList.add('flex');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+            document.getElementById('settings-modal').classList.remove('flex');
+        }
+
+        function updateRangeLabels() {
+            const rate = document.getElementById('voice-rate').value;
+            const pitch = document.getElementById('voice-pitch').value;
+            document.getElementById('rate-value').textContent = `${rate}x`;
+            document.getElementById('pitch-value').textContent = pitch;
+        }
+
+        function saveVoiceSettings() {
+            voiceSettings.voiceURI = document.getElementById('voice-select').value;
+            voiceSettings.rate = parseFloat(document.getElementById('voice-rate').value);
+            voiceSettings.pitch = parseFloat(document.getElementById('voice-pitch').value);
+            localStorage.setItem('aac_voice_settings', JSON.stringify(voiceSettings));
+        }
+
+        function testVoiceSettings() {
+            speakText('مرحباً، أنا جاهز لمساعدتك في التواصل والتعبير عن نفسك.');
+        }
+
+        // 13. إشعارات النظام المرئية (Toast)
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast-notification');
+            const msgEl = document.getElementById('toast-message');
+            const iconEl = document.getElementById('toast-icon');
+
+            // فصل الرمز التعبيري الأول إن وجد
+            const firstSpace = message.indexOf(' ');
+            if (firstSpace > 0 && firstSpace <= 4) {
+                iconEl.textContent = message.substring(0, firstSpace);
+                msgEl.textContent = message.substring(firstSpace + 1);
+            } else {
+                iconEl.textContent = 'ℹ️';
+                msgEl.textContent = message;
+            }
+
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
